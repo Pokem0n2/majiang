@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>麻将胡牌分析</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 10px;
+            background-color: #f0f0f0;
+        }
+        .container {
+            width: 100%;
+            max-width: 900px;
+            margin: 0 auto;
+            background-color: white;
+            padding: 15px;
+            border-radius: 10px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+            box-sizing: border-box;
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+            font-size: 1.5em;
+        }
+        .top-bar {
+            display: flex;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+        }
+        .top-bar input {
+            flex: 1;
+            min-width: 200px;
+            padding: 10px;
+            font-size: 16px;
+            border: 1px solid #ddd;
+            border-radius: 5px 0 0 5px;
+            box-sizing: border-box;
+        }
+        .top-bar button {
+            padding: 10px 15px;
+            font-size: 16px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 0 5px 5px 0;
+            cursor: pointer;
+            box-sizing: border-box;
+        }
+        .top-bar button:hover {
+            background-color: #45a049;
+        }
+        .tiles-grid {
+            display: grid;
+            grid-template-columns: repeat(9, 1fr);
+            gap: 5px;
+            margin-bottom: 15px;
+        }
+        .tile-button {
+            width: 100%;
+            max-width: 60px;
+            height: auto;
+            aspect-ratio: 3/4;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            cursor: pointer;
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            margin: 0 auto;
+        }
+        .tile-button:hover {
+            border-color: #4CAF50;
+            transform: scale(1.05);
+        }
+        .tile-button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .result {
+            margin: 15px 0;
+            padding: 15px;
+            background-color: #f9f9f9;
+            border-radius: 5px;
+        }
+        .result h2 {
+            margin-top: 0;
+            color: #333;
+            font-size: 1.2em;
+        }
+        .suggestions {
+            margin-top: 15px;
+        }
+        .suggestion {
+            margin: 3px 0;
+            padding: 10px;
+            background-color: white;
+            border-radius: 5px;
+            border-left: 4px solid #2196F3;
+            word-wrap: break-word;
+            font-size: 14px;
+        }
+
+        /* 响应式调整 */
+        @media (max-width: 600px) {
+            body {
+                margin: 5px;
+            }
+            .container {
+                padding: 10px;
+            }
+            h1 {
+                font-size: 1.3em;
+            }
+            .top-bar input {
+                font-size: 14px;
+                padding: 8px;
+            }
+            .top-bar button {
+                font-size: 14px;
+                padding: 8px 12px;
+            }
+            .tiles-grid {
+                grid-template-columns: repeat(9, 1fr);
+                gap: 3px;
+            }
+            .tile-button {
+                max-width: 40px;
+            }
+            .suggestion {
+                font-size: 14px;
+                padding: 8px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>麻将胡牌分析</h1>
+        
+        <div class="top-bar">
+            <input type="text" id="tiles-input" placeholder="输入麻将牌，例如：12345m 12345p 1234s">
+            <button id="reset-button">重置</button>
+        </div>
+        
+        <div class="tiles-grid" id="tiles-grid">
+            <!-- 麻将牌按钮将通过JavaScript动态生成 -->
+        </div>
+        
+
+        
+        <div class="result" id="result">
+            <div id="suggestions">
+                <!-- 分析建议将通过JavaScript动态生成 -->
+            </div>
+        </div>
+        
+
+    </div>
+    
+    <script>
+        // 麻将牌定义
+        const TILES = [
+            '1m', '2m', '3m', '4m', '5m', '6m', '7m', '8m', '9m',
+            '1p', '2p', '3p', '4p', '5p', '6p', '7p', '8p', '9p',
+            '1s', '2s', '3s', '4s', '5s', '6s', '7s', '8s', '9s',
+            '1z', '2z', '3z', '4z', '5z', '6z', '7z'
+        ];
+        
+        // 牌名汉字映射
+        const TILES_ZH = {
+            '1m': '一万', '2m': '二万', '3m': '三万', '4m': '四万', '5m': '五万', '6m': '六万', '7m': '七万', '8m': '八万', '9m': '九万',
+            '1p': '一筒', '2p': '二筒', '3p': '三筒', '4p': '四筒', '5p': '五筒', '6p': '六筒', '7p': '七筒', '8p': '八筒', '9p': '九筒',
+            '1s': '一条', '2s': '二条', '3s': '三条', '4s': '四条', '5s': '五条', '6s': '六条', '7s': '七条', '8s': '八条', '9s': '九条',
+            '1z': '东风', '2z': '南风', '3z': '西风', '4z': '北风', '5z': '白板', '6z': '发财', '7z': '红中'
+        };
+        
+        // 牌计数
+        let cnt = new Array(TILES.length).fill(0);
+        let isInteractMode = false;
+        
+        // 生成麻将牌按钮
+        const tilesGrid = document.getElementById('tiles-grid');
+        for (let i = 0; i < TILES.length; i++) {
+            const tile = TILES[i];
+            const button = document.createElement('button');
+            button.className = 'tile-button';
+            button.id = `tile-${tile}`;
+            button.style.backgroundImage = `url('img/${tile}.png')`;
+            button.onclick = tileOnClick(i);
+            tilesGrid.appendChild(button);
+        }
+        
+        // 牌点击事件
+        function tileOnClick(tileIndex) {
+            return function() {
+                const button = document.getElementById(`tile-${TILES[tileIndex]}`);
+                
+                if (sum(cnt) > 14) {
+                    return;
+                }
+                
+                if (!isInteractMode) {
+                    if (cnt[tileIndex] == 4) {
+                        return;
+                    }
+                    // 确保手牌张数不超过14张
+                    if (sum(cnt) >= 14) {
+                        return;
+                    }
+                    cnt[tileIndex] += 1;
+                    document.getElementById('tiles-input').value = countToTiles(cnt);
+                    if (cnt[tileIndex] == 4) {
+                        button.disabled = true;
+                    }
+                    if (sum(cnt) == 14) {
+                        for (let i = 0; i < TILES.length; i++) {
+                            document.getElementById(`tile-${TILES[i]}`).disabled = true;
+                        }
+                    }
+                    // 当手牌张数大于等于13时自动启动交互分析
+                    if (sum(cnt) >= 13 && sum(cnt) <= 14) {
+                        isInteractMode = true;
+                        sendTiles(true, true);
+                    }
+                } else {
+                    if (sum(cnt) % 3 != 2) {
+                        // 摸牌
+                        if (cnt[tileIndex] == 4) {
+                            return;
+                        }
+                        // 确保手牌张数不超过14张
+                        if (sum(cnt) >= 14) {
+                            return;
+                        }
+                        cnt[tileIndex] += 1;
+                        document.getElementById('tiles-input').value = countToTiles(cnt);
+                    } else {
+                        // 切牌
+                        if (cnt[tileIndex] == 0) {
+                            return;
+                        }
+                        cnt[tileIndex] -= 1;
+                        document.getElementById('tiles-input').value = countToTiles(cnt);
+                    }
+                    sendTiles(true, false);
+                }
+            };
+        }
+        
+        // 重置按钮点击事件
+        document.getElementById('reset-button').onclick = function() {
+            isInteractMode = false;
+            cnt = new Array(TILES.length).fill(0);
+            document.getElementById('tiles-input').value = '';
+            for (let i = 0; i < TILES.length; i++) {
+                document.getElementById(`tile-${TILES[i]}`).disabled = false;
+            }
+            document.getElementById('suggestions').innerHTML = '';
+            document.getElementById('danger-items').innerHTML = '';
+        };
+        
+
+        
+        // 发送牌进行分析
+        function sendTiles(needInteract, reset) {
+            const tiles = document.getElementById('tiles-input').value;
+            const _cnt = tilesToCount(tiles);
+            if (!_cnt) {
+                alert('请输入有效的麻将牌');
+                return;
+            }
+            cnt = _cnt;
+            
+            fetch('http://localhost:3070/analysis', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    reset: reset,
+                    tiles: tiles,
+                    show_detail: false
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                displayResults(data);
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('服务器连接失败，请确保服务器已启动');
+            });
+        }
+        
+        // 显示分析结果
+        function displayResults(data) {
+            const suggestionsDiv = document.getElementById('suggestions');
+            const tilesInput = document.getElementById('tiles-input').value;
+            const tilesCount = tilesInput.trim().replace(/\s+/g, '').length / 2;
+            
+            suggestionsDiv.innerHTML = '';
+            
+            if (tilesCount === 13) {
+                // 13张手牌：显示是否听牌和听牌列表
+                if (data.shanten === 0) {
+                    // 听牌
+                    const tenpaiTiles = data.tenpaiTiles ? data.tenpaiTiles.split(',').join(', ') : '';
+                    
+                    const div = document.createElement('div');
+                    div.className = 'suggestion';
+                    div.innerHTML = `<strong>听牌：</strong>【${tenpaiTiles}】`;
+                    suggestionsDiv.appendChild(div);
+                } else {
+                    // 尚未听牌
+                    const div = document.createElement('div');
+                    div.className = 'suggestion';
+                    div.innerHTML = '<strong>尚未听牌</strong>';
+                    suggestionsDiv.appendChild(div);
+                }
+            } else if (tilesCount === 14) {
+                // 14张手牌：排序后逐行显示切牌后的详细信息
+                // 排序逻辑：按速度降序，速度相同时按听牌张数降序，听牌张数相同时按危险度升序
+                const sortedSuggestions = [...data.suggestions].sort((a, b) => {
+                    // 速度降序
+                    const speedA = parseFloat(a.speed);
+                    const speedB = parseFloat(b.speed);
+                    if (speedA !== speedB) {
+                        return speedB - speedA;
+                    }
+                    
+                    // 听牌张数降序
+                    const waitsCountA = a.tiles ? a.tiles.split(',').length : 0;
+                    const waitsCountB = b.tiles ? b.tiles.split(',').length : 0;
+                    if (waitsCountA !== waitsCountB) {
+                        return waitsCountB - waitsCountA;
+                    }
+                    
+                    // 危险度升序
+                    const dangerA = data.danger[a.tile] || 0;
+                    const dangerB = data.danger[b.tile] || 0;
+                    return dangerA - dangerB;
+                });
+                
+                // 逐行显示
+                sortedSuggestions.forEach(suggestion => {
+                    const tileZH = TILES_ZH[suggestion.tile] || suggestion.tile;
+                    const speed = parseFloat(suggestion.speed).toFixed(3);
+                    const danger = data.danger[suggestion.tile] || 0;
+                    const tenpaiTiles = suggestion.tenpai ? suggestion.tiles.split(',').join(', ') : '无';
+                    
+                    // 速度颜色
+                    let speedColor = '#4CAF50'; // 绿色
+                    if (speed < 0.5) speedColor = '#F44336'; // 红色
+                    else if (speed < 1.5) speedColor = '#FF9800'; // 橙色
+                    
+                    // 危险度颜色
+                    let dangerColor = '#4CAF50'; // 绿色
+                    if (danger > 15) dangerColor = '#F44336'; // 红色
+                    else if (danger > 10) dangerColor = '#FF9800'; // 橙色
+                    else if (danger > 5) dangerColor = '#FFC107'; // 黄色
+                    
+                    const div = document.createElement('div');
+                    div.className = 'suggestion';
+                    div.innerHTML = `
+                        <strong>切${tileZH}</strong> - 
+                        速度: <span style="color: ${speedColor};">${speed}</span> - 
+                        危险度: <span style="color: ${dangerColor};">${danger}</span><br>
+                        - 听牌: ${suggestion.tenpai ? `【${tenpaiTiles}】` : '无'}
+                    `;
+                    suggestionsDiv.appendChild(div);
+                });
+            } else {
+                // 其他张数：显示原始数据
+                suggestionsDiv.innerHTML = '<pre>' + JSON.stringify(data, null, 2) + '</pre>';
+            }
+        }
+        
+        // 辅助函数：计算数组和
+        function sum(arr) {
+            return arr.reduce((a, b) => a + b, 0);
+        }
+        
+        // 辅助函数：计数转换为牌字符串
+        function countToTiles(count) {
+            let tiles = '';
+            for (let i = 0; i < TILES.length; i++) {
+                if (count[i] > 0) {
+                    tiles += TILES[i].repeat(count[i]);
+                }
+            }
+            return tiles;
+        }
+        
+        // 辅助函数：牌字符串转换为计数
+        function tilesToCount(tiles) {
+            const count = new Array(TILES.length).fill(0);
+            let i = 0;
+            while (i < tiles.length) {
+                let tile = '';
+                if (tiles[i] === '0') {
+                    // 红宝牌
+                    tile = '0' + tiles[i+1];
+                    i += 2;
+                } else {
+                    // 普通牌
+                    tile = tiles[i] + tiles[i+1];
+                    i += 2;
+                }
+                const index = TILES.indexOf(tile);
+                if (index === -1) {
+                    return null;
+                }
+                count[index]++;
+                if (count[index] > 4) {
+                    return null;
+                }
+            }
+            return count;
+        }
+    </script>
+</body>
+</html>
