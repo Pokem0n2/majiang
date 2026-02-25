@@ -224,6 +224,10 @@
                     // 当手牌张数大于等于13时自动启动交互分析
                     if (sum(cnt) >= 13 && sum(cnt) <= 14) {
                         isInteractMode = true;
+                        // 进入交互模式时，重新启用所有牌按钮
+                        for (let i = 0; i < TILES.length; i++) {
+                            document.getElementById(`tile-${TILES[i]}`).disabled = false;
+                        }
                         sendTiles(true, true);
                     }
                 } else {
@@ -245,6 +249,10 @@
                         }
                         cnt[tileIndex] -= 1;
                         document.getElementById('tiles-input').value = countToTiles(cnt);
+                        // 切牌后，如果该牌的数量小于4，重新启用该按钮
+                        if (cnt[tileIndex] < 4) {
+                            document.getElementById(`tile-${TILES[tileIndex]}`).disabled = false;
+                        }
                     }
                     sendTiles(true, false);
                 }
